@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#4c236d">
+<title>Theny Açaí | Monte seu pedido</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Playfair+Display:ital,wght@1,700&display=swap" rel="stylesheet">
+<style>
+:root{--p:#4c236d;--p2:#7a4a8f;--rosa:#f0c1d6;--bg:#f8f5fa;--tx:#2a2230;--mu:#8b8194;--ln:#e6dcee}
+*{box-sizing:border-box}html,body{margin:0;overflow-x:hidden}
+body{font:16px/1.4 'DM Sans',sans-serif;background:var(--bg);color:var(--tx)}
+header{background:linear-gradient(135deg,var(--p),var(--p2));color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 58px}
+.top{display:flex;align-items:center;gap:10px;font:italic 700 34px 'Playfair Display',serif}.top img{height:54px}
+nav{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+nav a{border:1px solid #fff6;color:#fff;border-radius:99px;padding:8px 14px;text-decoration:none;font-size:14px}
+.hero{margin-top:12px;font:italic 700 28px/1.1 'Playfair Display',serif}.hero em{color:var(--rosa)}
+main{max-width:640px;margin:-38px auto 40px;padding:0 14px}
+.card{background:#fff;border:1px solid var(--ln);border-radius:20px;padding:16px;margin-bottom:12px}
+h2{margin:2px 0;font-size:20px}small{color:var(--mu)}.card>b{display:block}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--ln)}
+input,select,textarea{font:inherit;width:100%;min-width:0;padding:12px;border:1px solid var(--ln);border-radius:14px;background:#fcfbfd}
+input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--p)}
+.btn{background:var(--p);color:#fff;border:0;border-radius:16px;padding:15px;font:700 16px 'DM Sans',sans-serif;width:100%;cursor:pointer}
+.btn.s{background:#f3edf7;color:var(--p);width:auto;padding:9px 14px;font-size:14px}
+.prods{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.prod{border:2px solid var(--ln);border-radius:18px;padding:12px;cursor:pointer;background:#fff}.prod.on{border-color:var(--p);background:#f8f3fb}
+.tot{font-size:22px;font-weight:700;color:var(--p)}
+.g{display:grid;gap:8px}.f{display:flex;gap:8px;align-items:center}.sb{justify-content:space-between}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.tag{background:#f3edf7;color:var(--p);border-radius:99px;padding:6px 12px;font-size:14px;cursor:pointer}.tag.off{opacity:.45;text-decoration:line-through}
+.err{color:#b3365a}textarea{resize:vertical}
+</style></head>
+<body><header></header><main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// ===== CONFIGURAÇÃO DA EMPRESA (troque só aqui para outro negócio) =====
+const C={nome:'Theny Açaí',slogan:'Açaí feito com carinho',titulo:'Seu momento <em>mais gostoso.</em>',
+ logo:'assets/theny-logo.png',cor:'#4c236d',cor2:'#7a4a8f',
+ pixNome:'Theny Acai',cidade:'SUA CIDADE',whatsapp:'', // whatsapp: só números com DDI, ex. 5513999999999
+ supabaseUrl:'COLE_A_URL_DO_SUPABASE',supabaseKey:'COLE_A_CHAVE_ANON'};
+// ======================================================================
+document.documentElement.style.setProperty('--p',C.cor);document.documentElement.style.setProperty('--p2',C.cor2);
+const sb=supabase.createClient(C.supabaseUrl,C.supabaseKey);
+const $=s=>document.querySelector(s),R=n=>'R$ '+Number(n).toFixed(2).replace('.',','),
+ esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
+ V=(w,n)=>w.querySelector('[name='+n+']').value;
+let prods=[],opts=[],sel={p:null,o:new Set(),nm:'',tel:'',ob:''},me=null,ch=null,day=new Date().toLocaleDateString('sv');
+
+function pix(key,val,nome,cidade){const f=(i,v)=>i+String(v.length).padStart(2,'0')+v;
+ let s=f('00','01')+f('26',f('00','br.gov.bcb.pix')+f('01',key))+f('52','0000')+f('53','986')+f('54',Number(val).toFixed(2))+f('58','BR')+f('59',nome.slice(0,25))+f('60',cidade.slice(0,15))+f('62',f('05','***'))+'6304';
+ let c=0xFFFF;for(const ch of s){c^=ch.charCodeAt(0)<<8;for(let i=0;i<8;i++)c=c&0x8000?(c<<1)^0x1021:c<<1;c&=0xFFFF}
+ return s+c.toString(16).toUpperCase().padStart(4,'0')}
+const beep=()=>{try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();o.stop(a.currentTime+.3)}catch{}};
+
+function head(){const cl=location.hash!=='#painel';
+ $('header').innerHTML=`<div class=top><img src="${C.logo}" alt="" onerror="this.remove()">${esc(C.nome.split(' ')[0])}</div>
+ <nav><a href="#painel">Painel da vendedora ↗</a><a href="#">Monte seu pedido</a></nav>
+ ${cl?`<div class=hero>${C.titulo}</div>`:''}`}
+async function load(){const [a,b]=await Promise.all([sb.from('products').select('*').eq('active',true).order('price',{ascending:false}),sb.from('options').select('*').order('name')]);
+ prods=a.data||[];opts=b.data||[];if(!prods.find(x=>x.id==sel.p))sel.p=prods[0]?.id}
+async function route(){head();await load();location.hash==='#painel'?painel():client()}
+addEventListener('hashchange',route);route();
+
+// ===== CLIENTE =====
+const total=()=>{const p=prods.find(x=>x.id==sel.p);return (p?+p.price:0)+[...sel.o].reduce((s,id)=>s+(+(opts.find(o=>o.id==id)||{}).price||0),0)};
+function client(){const p=prods.find(x=>x.id==sel.p)||{price:0,max_comp:0,max_sauce:0},av=opts.filter(o=>o.available);
+ const box=(t,s,k,ex)=>{const l=av.filter(o=>o.kind==k&&(+o.price>0)==ex);
+  return `<div class=card><b>${t}</b><small>${s}</small>${l.map(o=>`<label class=row><span>${esc(o.name)}${ex?` · +${R(o.price)}`:''}</span><input type=checkbox data-o="${o.id}" ${sel.o.has(o.id)?'checked':''}></label>`).join('')||'<div class=row><small>Indisponível hoje</small></div>'}</div>`};
+ const ext=[...sel.o].map(id=>opts.find(o=>o.id==id)).filter(o=>o&&+o.price);
+ $('#app').innerHTML=`<div class=card><h2>Quem vai aproveitar?</h2><div class=g style="margin-top:10px"><input id=nm placeholder="Seu nome" value="${esc(sel.nm)}"><input id=tel type=tel placeholder="WhatsApp (opcional)" value="${esc(sel.tel)}"></div></div>
+ <div class=card><h2>O que vai ser hoje?</h2><div class=prods style="margin-top:10px">${prods.map(x=>`<div class="prod ${x.id==sel.p?'on':''}" data-a=prod data-id="${x.id}"><div style="font-size:26px">${esc(x.emoji||'🥣')}</div><b>${esc(x.name)}</b><br><small>${R(x.price)} · ${x.max_comp} compl. · ${x.max_sauce} calda</small></div>`).join('')}</div></div>
+ ${box('Complementos incluídos','Escolha até '+p.max_comp,'comp',false)}${box('Caldas incluídas','Escolha até '+p.max_sauce,'sauce',false)}
+ ${box('Adicionais de complemento','Sem limite · preço por item','comp',true)}${box('Adicionais de calda','Sem limite · preço por item','sauce',true)}
+ <div class=card><div class="row sb" style="border:0;padding-top:0"><span>${esc(p.name||'')}</span><span>${R(p.price)}</span></div>
+ ${ext.map(o=>`<div class="row sb"><span>${esc(o.name)}</span><span>+${R(o.price)}</span></div>`).join('')}
+ <div class="row sb tot"><span>Total</span><span>${R(total())}</span></div>
+ <textarea id=ob rows=2 placeholder="Observação (opcional)">${esc(sel.ob)}</textarea>
+ <button class=btn style="margin-top:12px" data-a=send>Enviar pedido</button><p id=er class=err></p></div>`}
+function okView(d){const code=d.pix?pix(d.pix,d.total,C.pixNome,C.cidade):'';
+ $('#app').innerHTML=`<div class=card><h2>Pedido enviado!</h2><p>Total <b>${R(d.total)}</b>.${code?' Pague com o Pix copia e cola:':''}</p>
+ ${code?`<textarea id=cp rows=4 readonly>${code}</textarea><button class=btn style="margin-top:8px" data-a=copy>Copiar código Pix</button>`:''}
+ ${C.whatsapp?`<p><a href="https://wa.me/${C.whatsapp}">Enviar comprovante no WhatsApp</a></p>`:''}
+ <button class="btn s" style="margin-top:10px" data-a=novo>Fazer outro pedido</button></div>`;sel.o=new Set();sel.ob=''}
+
+// ===== PAINEL =====
+async function painel(){const {data:{session}}=await sb.auth.getSession();
+ if(!session)return $('#app').innerHTML=`<div class=card><h2>Painel da vendedora</h2><small>Entre com uma conta aprovada.</small>
+  <div class=g style="margin:12px 0"><input id=em type=email placeholder="E-mail"><input id=pw type=password placeholder="Senha"><input id=nmv placeholder="Seu nome (só para solicitar cadastro)"></div>
+  <div class=f><button class=btn data-a=entrar>Entrar</button><button class="btn s" data-a=cad>Solicitar cadastro</button></div><p id=er class=err></p></div>`;
+ const {data}=await sb.from('staff').select('*').eq('user_id',session.user.id).maybeSingle();me=data;
+ if(!me||!me.approved)return $('#app').innerHTML=`<div class=card><h2>Aguardando aprovação</h2><p>Sua conta ainda não foi liberada pela responsável.</p><button class="btn s" data-a=sair>Sair</button></div>`;
+ if(!ch)ch=sb.channel('o').on('postgres_changes',{event:'*',schema:'public',table:'orders'},p=>{if(p.eventType=='INSERT')beep();if(location.hash=='#painel'&&me)drawPanel()}).subscribe();
+ drawPanel()}
+async function drawPanel(){const adm=me.role=='admin',ed=adm||me.role=='seller';
+ const d0=new Date(day+'T00:00:00'),d1=new Date(+d0+864e5);
+ const q=[sb.from('orders').select('*').eq('status','novo').order('created_at'),
+  sb.from('orders').select('*').eq('status','feito').gte('done_at',d0.toISOString()).lt('done_at',d1.toISOString()).order('done_at',{ascending:false}),
+  sb.from('options').select('*').order('name'),sb.from('config').select('*').maybeSingle()];
+ if(adm)q.push(sb.from('staff').select('*').order('created_at'));
+ const [a,h,o,c,s]=await Promise.all(q),hist=h.data||[],tot=hist.reduce((t,x)=>t+ +x.total,0),nc=new Set(hist.map(x=>x.customer.toLowerCase())).size;
+ const oc=x=>`<div class=card><div class="f sb"><b>${esc(x.customer)}</b><span class=tag>${esc(x.product)}</span></div><small>${new Date(x.created_at).toLocaleString('pt-BR')}${x.phone?' · '+esc(x.phone):''}</small>
+  <p>${(x.items||[]).map(i=>esc(i.name)+(+i.price?` (+${R(i.price)})`:'')).join(', ')||'Sem itens'}</p>${x.note?`<p><i>Obs.: ${esc(x.note)}</i></p>`:''}
+  <div class="f sb"><b class=tot style="font-size:18px">${R(x.total)}</b>${x.status=='novo'?(ed?`<button class="btn s" data-a=feito data-id="${x.id}">Marcar como entregue</button>`:''):`<small>Entregue por ${esc(x.done_by||'')} · ${new Date(x.done_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</small>`}</div></div>`;
+ const chips=k=>(o.data||[]).filter(x=>x.kind==k).map(x=>`<span class="tag ${x.available?'':'off'}" ${ed?`data-a=tog data-id="${x.id}" data-v="${x.available}"`:''}>${esc(x.name)}${+x.price?' · '+R(x.price):''}</span>`).join('');
+ $('#app').innerHTML=`<div class="card f sb"><div><b>${esc(me.name||me.email)}</b><br><small>${{admin:'Administradora',seller:'Vendedora',view:'Somente visualizar'}[me.role]}</small></div><button class="btn s" data-a=sair>Sair</button></div>
+ <h2 style="margin:16px 4px 8px">Pedidos em aberto <span class=tag>${(a.data||[]).length}</span></h2>
+ ${(a.data||[]).map(oc).join('')||'<div class=card><b>Nenhum pedido ainda</b><small>Os pedidos enviados aparecem aqui, na hora.</small></div>'}
+ ${ed?`<h2 style="margin:16px 4px 8px">Estoque</h2><div class=card><small>Toque para riscar ou liberar. Itens riscados somem para o cliente.</small>
+  <b style="margin-top:10px">Complementos</b><div class=chips>${chips('comp')}</div><b>Caldas</b><div class=chips>${chips('sauce')}</div>
+  <div data-w class=g style="margin-top:8px"><b>Nova opção</b><input name=n placeholder="Nome"><div class=f><select name=k><option value=comp>Complemento</option><option value=sauce>Calda</option></select><input name=p inputmode=decimal placeholder="Preço (0 = incluído)"></div><button class="btn s" data-a=addopt>Adicionar</button></div></div>`:''}
+ ${adm?`<h2 style="margin:16px 4px 8px">Administração</h2>
+  <div class=card data-w><b>Chave Pix</b><small>Celular no formato +5513999999999, e-mail, CPF/CNPJ ou chave aleatória.</small><div class=f style="margin-top:8px"><input name=pix value="${esc(c.data?.pix||'')}"><button class="btn s" data-a=savepix>Salvar</button></div></div>
+  ${prods.map(x=>`<div class=card data-w><b>${esc(x.name)}</b><div class=f style="margin-top:8px"><input name=pr inputmode=decimal value="${x.price}" title="Preço"><input name=mc type=number value="${x.max_comp}" title="Complementos"><input name=ms type=number value="${x.max_sauce}" title="Caldas"><button class="btn s" data-a=saveprod data-id="${x.id}">Salvar</button></div><small>Preço · complementos · caldas</small></div>`).join('')}
+  <div class=card><b>Equipe</b>${(s.data||[]).map(x=>`<div class=g data-w style="border-top:1px solid var(--ln);padding:10px 0"><span>${esc(x.name||'')} <small>${esc(x.email||'')}</small></span><div class=f><select name=r>${['view','seller','admin'].map(r=>`<option value=${r} ${x.role==r?'selected':''}>${{view:'Somente visualizar',seller:'Vendedora',admin:'Administradora'}[r]}</option>`).join('')}</select><label class=f><input type=checkbox name=ap ${x.approved?'checked':''}>Aprovada</label><button class="btn s" data-a=savestaff data-id="${x.user_id}">Salvar</button></div></div>`).join('')}</div>`:''}
+ <div class="f sb" style="margin:16px 4px 8px"><h2>Histórico do dia</h2><input id=dia type=date value="${day}" style="width:auto"></div>
+ <div class=card><div class="f sb"><span><b class=tot>${hist.length}</b> pedido${hist.length==1?'':'s'}</span><span><b class=tot>${nc}</b> cliente${nc==1?'':'s'}</span><span><b class=tot>${R(tot)}</b></span></div></div>
+ ${hist.map(oc).join('')||'<small style="margin:4px">Nenhum pedido entregue nesta data.</small>'}`}
+
+// ===== EVENTOS =====
+const act={
+ prod(a){sel.p=a.dataset.id;sel.o=new Set();client()},
+ async send(){if(sel.nm.trim().length<2)return $('#er').textContent='Digite seu nome.';
+  const {data,error}=await sb.rpc('place_order',{p_name:sel.nm,p_phone:sel.tel,p_product:sel.p,p_opts:[...sel.o],p_note:sel.ob});
+  error?$('#er').textContent='Não foi possível enviar o pedido. Tente de novo.':okView(data)},
+ copy(){$('#cp').select();navigator.clipboard?.writeText($('#cp').value)},novo(){client()},
+ async entrar(){const {error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});error?$('#er').textContent='E-mail ou senha incorretos.':painel()},
+ async cad(){const {error}=await sb.auth.signUp({email:$('#em').value,password:$('#pw').value,options:{data:{name:$('#nmv').value}}});$('#er').textContent=error?error.message:'Cadastro solicitado. Aguarde a aprovação.'},
+ async sair(){await sb.auth.signOut();me=null;painel()},
+ async feito(a){await sb.from('orders').update({status:'feito',done_at:new Date().toISOString(),done_by:me.name||me.email}).eq('id',a.dataset.id);drawPanel()},
+ async tog(a){await sb.from('options').update({available:a.dataset.v!='true'}).eq('id',a.dataset.id);drawPanel()},
+ async addopt(a){const w=a.closest('[data-w]');if(!V(w,'n').trim())return;await sb.from('options').insert({name:V(w,'n').trim(),kind:V(w,'k'),price:+V(w,'p').replace(',','.')||0});drawPanel()},
+ async savepix(a){await sb.from('config').update({pix:V(a.closest('[data-w]'),'pix').trim()}).eq('id',1);a.textContent='Salvo ✓'},
+ async saveprod(a){const w=a.closest('[data-w]');await sb.from('products').update({price:+V(w,'pr').replace(',','.'),max_comp:+V(w,'mc'),max_sauce:+V(w,'ms')}).eq('id',a.dataset.id);a.textContent='Salvo ✓'},
+ async savestaff(a){const w=a.closest('[data-w]');await sb.from('staff').update({role:V(w,'r'),approved:w.querySelector('[name=ap]').checked}).eq('user_id',a.dataset.id);a.textContent='Salvo ✓'}};
+document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a)act[a.dataset.a](a)});
+document.addEventListener('input',e=>{const m={nm:'nm',tel:'tel',ob:'ob'}[e.target.id];if(m)sel[m]=e.target.value});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.id=='dia'){day=t.value||day;return drawPanel()}
+ if(!t.dataset.o)return;const o=opts.find(x=>x.id==t.dataset.o),p=prods.find(x=>x.id==sel.p);
+ if(t.checked){sel.o.add(o.id);if(!+o.price){const n=[...sel.o].filter(i=>{const q=opts.find(x=>x.id==i);return q.kind==o.kind&&!+q.price}).length;if(n>p['max_'+o.kind])sel.o.delete(o.id)}}else sel.o.delete(o.id);client()});
+</script></body></html>
+
