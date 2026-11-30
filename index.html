@@ -84,7 +84,7 @@ function okView(d){const code=d.pix?pix(d.pix,d.total,C.pixNome,C.cidade):'';
 // ===== PAINEL =====
 async function painel(){const {data:{session}}=await sb.auth.getSession();
  if(!session)return $('#app').innerHTML=`<div class=card><h2>Painel da vendedora</h2><small>Entre com uma conta aprovada.</small>
-  <div class=g style="margin:12px 0"><input id=em type=email placeholder="E-mail"><input id=pw type=password placeholder="Senha"><input id=nmv placeholder="Seu nome (só para solicitar cadastro)"></div>
+  <div class=g style="margin:12px 0"><input id=em type=email placeholder="E-mail"><input id=pw type=password placeholder="Senha"><label class=f><input type=checkbox id=sp>Mostrar senha</label><input id=nmv placeholder="Seu nome (só para solicitar cadastro)"></div>
   <div class=f><button class=btn data-a=entrar>Entrar</button><button class="btn s" data-a=cad>Solicitar cadastro</button></div><p id=er class=err></p></div>`;
  const {data}=await sb.from('staff').select('*').eq('user_id',session.user.id).maybeSingle();me=data;
  if(!me||!me.approved)return $('#app').innerHTML=`<div class=card><h2>Aguardando aprovação</h2><p>Sua conta ainda não foi liberada pela responsável.</p><button class="btn s" data-a=sair>Sair</button></div>`;
@@ -101,12 +101,14 @@ async function drawPanel(){const adm=me.role=='admin',ed=adm||me.role=='seller';
   <p>${(x.items||[]).map(i=>esc(i.name)+(+i.price?` (+${R(i.price)})`:'')).join(', ')||'Sem itens'}</p>${x.note?`<p><i>Obs.: ${esc(x.note)}</i></p>`:''}
   <div class="f sb"><b class=tot style="font-size:18px">${R(x.total)}</b>${x.status=='novo'?(ed?`<button class="btn s" data-a=feito data-id="${x.id}">Marcar como entregue</button>`:''):`<small>Entregue por ${esc(x.done_by||'')} · ${new Date(x.done_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</small>`}</div></div>`;
  const chips=k=>(o.data||[]).filter(x=>x.kind==k).map(x=>`<span class="tag ${x.available?'':'off'}" ${ed?`data-a=tog data-id="${x.id}" data-v="${x.available}"`:''}>${esc(x.name)}${+x.price?' · '+R(x.price):''}</span>`).join('');
+ const ol=k=>(o.data||[]).filter(x=>x.kind==k).map(x=>`<div class=g data-w style="border-top:1px solid var(--ln);padding:10px 0"><input name=nm value="${esc(x.name)}"><div class=f><input name=pr inputmode=decimal value="${x.price}" title="Preço"><button class="btn s" data-a=saveopt data-id="${x.id}">Salvar</button><button class="btn s" style="color:#b3365a" data-a=delopt data-id="${x.id}">Excluir</button></div></div>`).join('');
  $('#app').innerHTML=`<div class="card f sb"><div><b>${esc(me.name||me.email)}</b><br><small>${{admin:'Administradora',seller:'Vendedora',view:'Somente visualizar'}[me.role]}</small></div><button class="btn s" data-a=sair>Sair</button></div>
  <h2 style="margin:16px 4px 8px">Pedidos em aberto <span class=tag>${(a.data||[]).length}</span></h2>
  ${(a.data||[]).map(oc).join('')||'<div class=card><b>Nenhum pedido ainda</b><small>Os pedidos enviados aparecem aqui, na hora.</small></div>'}
  ${ed?`<h2 style="margin:16px 4px 8px">Estoque</h2><div class=card><small>Toque para riscar ou liberar. Itens riscados somem para o cliente.</small>
   <b style="margin-top:10px">Complementos</b><div class=chips>${chips('comp')}</div><b>Caldas</b><div class=chips>${chips('sauce')}</div>
-  <div data-w class=g style="margin-top:8px"><b>Nova opção</b><input name=n placeholder="Nome"><div class=f><select name=k><option value=comp>Complemento</option><option value=sauce>Calda</option></select><input name=p inputmode=decimal placeholder="Preço (0 = incluído)"></div><button class="btn s" data-a=addopt>Adicionar</button></div></div>`:''}
+  ${adm?`<b style="margin-top:14px">Editar preços e excluir</b><small>Preço 0 = incluído no pote. Acima de 0 vira adicional pago.</small><b style="margin-top:10px">Complementos</b>${ol('comp')}<b style="margin-top:10px">Caldas</b>${ol('sauce')}`:''}
+  <div data-w class=g style="margin-top:14px"><b>Nova opção</b><input name=n placeholder="Nome"><div class=f><select name=k><option value=comp>Complemento</option><option value=sauce>Calda</option></select><input name=p inputmode=decimal placeholder="Preço (0 = incluído)"></div><button class="btn s" data-a=addopt>Adicionar</button></div></div>`:''}
  ${adm?`<h2 style="margin:16px 4px 8px">Administração</h2>
   <div class=card data-w><b>Chave Pix</b><small>Celular no formato +5513999999999, e-mail, CPF/CNPJ ou chave aleatória.</small><div class=f style="margin-top:8px"><input name=pix value="${esc(c.data?.pix||'')}"><button class="btn s" data-a=savepix>Salvar</button></div></div>
   ${prods.map(x=>`<div class=card data-w><b>${esc(x.name)}</b><div class=f style="margin-top:8px"><input name=pr inputmode=decimal value="${x.price}" title="Preço"><input name=mc type=number value="${x.max_comp}" title="Complementos"><input name=ms type=number value="${x.max_sauce}" title="Caldas"><button class="btn s" data-a=saveprod data-id="${x.id}">Salvar</button></div><small>Preço · complementos · caldas</small></div>`).join('')}
@@ -128,14 +130,16 @@ const act={
  async feito(a){await sb.from('orders').update({status:'feito',done_at:new Date().toISOString(),done_by:me.name||me.email}).eq('id',a.dataset.id);drawPanel()},
  async tog(a){await sb.from('options').update({available:a.dataset.v!='true'}).eq('id',a.dataset.id);drawPanel()},
  async addopt(a){const w=a.closest('[data-w]');if(!V(w,'n').trim())return;await sb.from('options').insert({name:V(w,'n').trim(),kind:V(w,'k'),price:+V(w,'p').replace(',','.')||0});drawPanel()},
+ async saveopt(a){const w=a.closest('[data-w]');if(!V(w,'nm').trim())return;await sb.from('options').update({name:V(w,'nm').trim(),price:+V(w,'pr').replace(',','.')||0}).eq('id',a.dataset.id);drawPanel()},
+ async delopt(a){const w=a.closest('[data-w]');if(!confirm('Excluir "'+V(w,'nm')+'"?'))return;await sb.from('options').delete().eq('id',a.dataset.id);drawPanel()},
  async savepix(a){await sb.from('config').update({pix:V(a.closest('[data-w]'),'pix').trim()}).eq('id',1);a.textContent='Salvo ✓'},
  async saveprod(a){const w=a.closest('[data-w]');await sb.from('products').update({price:+V(w,'pr').replace(',','.'),max_comp:+V(w,'mc'),max_sauce:+V(w,'ms')}).eq('id',a.dataset.id);a.textContent='Salvo ✓'},
  async savestaff(a){const w=a.closest('[data-w]');await sb.from('staff').update({role:V(w,'r'),approved:w.querySelector('[name=ap]').checked}).eq('user_id',a.dataset.id);a.textContent='Salvo ✓'}};
 document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a)act[a.dataset.a](a)});
 document.addEventListener('input',e=>{const m={nm:'nm',tel:'tel',ob:'ob'}[e.target.id];if(m)sel[m]=e.target.value});
 document.addEventListener('change',e=>{const t=e.target;
+ if(t.id=='sp'){$('#pw').type=t.checked?'text':'password';return}
  if(t.id=='dia'){day=t.value||day;return drawPanel()}
  if(!t.dataset.o)return;const o=opts.find(x=>x.id==t.dataset.o),p=prods.find(x=>x.id==sel.p);
  if(t.checked){sel.o.add(o.id);if(!+o.price){const n=[...sel.o].filter(i=>{const q=opts.find(x=>x.id==i);return q.kind==o.kind&&!+q.price}).length;if(n>p['max_'+o.kind])sel.o.delete(o.id)}}else sel.o.delete(o.id);client()});
 </script></body></html>
-
