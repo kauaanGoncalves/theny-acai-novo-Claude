@@ -37,8 +37,8 @@ const $=s=>document.querySelector(s),R=n=>'R$ '+Number(n).toFixed(2).replace('.'
 const steps=['ini','prod','comp','sauce','extra','nome','pag','fim'];
 let prods=[],opts=[],idle;const fresh=()=>({s:0,p:prods[0]?.id,o:new Set(),nm:''});let st=fresh();
 
-function pix(key,val,nome,cidade){const f=(i,v)=>i+String(v.length).padStart(2,'0')+v;
- let s=f('00','01')+f('26',f('00','br.gov.bcb.pix')+f('01',key))+f('52','0000')+f('53','986')+f('54',Number(val).toFixed(2))+f('58','BR')+f('59',nome.slice(0,25))+f('60',cidade.slice(0,15))+f('62',f('05','***'))+'6304';
+function pix(key,val,nome,cidade){const f=(i,v)=>i+String(v.length).padStart(2,'0')+v,a=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 ]/g,'').toUpperCase().trim();key=key.trim();
+ let s=f('00','01')+f('01','11')+f('26',f('00','br.gov.bcb.pix')+f('01',key))+f('52','0000')+f('53','986')+f('54',Number(val).toFixed(2))+f('58','BR')+f('59',a(nome).slice(0,25))+f('60',a(cidade).slice(0,15))+f('62',f('05','***'))+'6304';
  let c=0xFFFF;for(const ch of s){c^=ch.charCodeAt(0)<<8;for(let i=0;i<8;i++)c=c&0x8000?(c<<1)^0x1021:c<<1;c&=0xFFFF}
  return s+c.toString(16).toUpperCase().padStart(4,'0')}
 async function load(){const [a,b]=await Promise.all([sb.from('products').select('*').eq('active',true).order('price',{ascending:false}),sb.from('options').select('*').order('name')]);prods=a.data||[];opts=b.data||[]}
